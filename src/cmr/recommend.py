@@ -30,12 +30,15 @@ from cmr.models import (
 from cmr.models.material import load_usgs_critical_minerals
 from cmr.test_cases import DEFAULT_TEST_CASES_PATH, DEFAULT_USGS_PATH, load_test_case_dataset
 
-RULE_INPUT_VALIDATION = "RULE-00"
-RULE_UNCERTAINTY = "RULE-01"
-RULE_RETAIN = "RULE-02"
-RULE_RECLAIM = "RULE-03"
-RULE_RECYCLE = "RULE-04"
-RULE_DISPOSE = "RULE-05"
+# First-match-wins precedence (not the 12 domain entities).
+# RULE-00 validate -> RULE-01 uncertainty/safety -> RULE-02 retain
+# -> RULE-03 reclaim -> RULE-04 recycle -> RULE-05 dispose
+RULE_INPUT_VALIDATION = "RULE-00"  # Bad/missing inputs -> manual_review
+RULE_UNCERTAINTY = "RULE-01"  # Weak/hazardous evidence -> manual_review
+RULE_RETAIN = "RULE-02"  # Serviceable condition -> keep in inventory
+RULE_RECLAIM = "RULE-03"  # Confirmed USGS + reclaim signal -> specialized recovery
+RULE_RECYCLE = "RULE-04"  # Confirmed USGS, no reclaim pathway -> standard recycling
+RULE_DISPOSE = "RULE-05"  # No confirmed critical-mineral match -> ordinary disposal
 
 UNCERTAIN_QUALITY = {
     EvidenceQuality.INFERRED,
@@ -83,6 +86,7 @@ def recommend_item(
     item_id = (item.public_item_id or "").strip()
     analysis = analysis_id or f"ANL-{item_id or 'UNKNOWN'}"
 
+    # RULE-00: Input validation — missing ID, mismatched lifecycle, or unknown materials
     if not item_id:
         return _finish(
             item_id="UNKNOWN",
@@ -132,6 +136,8 @@ def recommend_item(
             ),
         )
 
+    # RULE-01: Uncertainty / safety gate — inferred/incomplete/conflicting evidence,
+    # unmatched INC 77777, or HMIC=P -> manual_review before disposition rules run
     chars = item.public_characteristics
     review_reasons, review_confidence = _uncertainty_reasons(item, composition_evidence, chars)
     if review_reasons:
@@ -147,6 +153,7 @@ def recommend_item(
         )
     trace.add(RULE_UNCERTAINTY, "No uncertainty or safety gate triggered")
 
+    # RULE-00 (continued): lifecycle is required once validation and uncertainty pass
     if lifecycle_event is None:
         return _finish(
             item_id=item_id,
@@ -159,6 +166,7 @@ def recommend_item(
             message="Missing lifecycle event; cannot evaluate operational state",
         )
 
+    # RULE-02: Retain — serviceable items stay in inventory; do not reclaim/recycle yet
     if lifecycle_event.condition is ItemCondition.SERVICEABLE:
         return _finish(
             item_id=item_id,
@@ -178,6 +186,8 @@ def recommend_item(
         f"Condition is {lifecycle_event.condition.value}; not retained",
     )
 
+    # RULE-03: Reclaim — confirmed USGS materials plus a reclaim signal
+    # (recovery method, precious PMIC, rare earth, or CRIT_CD=Y with Ni/Co/Cr)
     confirmed_usgs = _confirmed_usgs_materials(composition_evidence, usgs_materials)
     if confirmed_usgs and _has_reclamation_support(
         chars, confirmed_usgs, usgs_materials, recovery_method
@@ -200,6 +210,7 @@ def recommend_item(
                 f"({materials}) with supporting reclamation signal ({signals}).{extra}"
             ),
         )
+    # RULE-04: Recycle — confirmed USGS materials exist, but no specialized reclaim pathway
     if confirmed_usgs:
         trace.add(
             RULE_RECLAIM,
@@ -221,6 +232,7 @@ def recommend_item(
             ),
         )
 
+    # RULE-05: Dispose — unserviceable/damaged with no confirmed critical-mineral match
     materials_note = (
         "no composition assertions"
         if not composition_evidence
@@ -240,7 +252,8 @@ def recommend_item(
         ),
     )
 
-# Identify the uncertainty reasons
+
+# RULE-01 helper: collect uncertainty/safety reasons and a lowered confidence
 def _uncertainty_reasons(
     item: Item,
     composition_evidence: list[CompositionEvidence],
@@ -281,7 +294,7 @@ def _uncertainty_reasons(
 
     return reasons, confidence
 
-# Identify the confirmed USGS materials
+# RULE-03/04 helper: USGS list match counts only if confirmed and not inferred
 def _confirmed_usgs_materials(
     composition_evidence: list[CompositionEvidence],
     usgs_materials: dict[str, Material],
@@ -297,7 +310,7 @@ def _confirmed_usgs_materials(
         matched.add(ev.material_id)
     return matched
 
-# Check if the item has reclamation support
+# RULE-03 helper: true when at least one reclaim signal is present
 def _has_reclamation_support(
     chars: dict[str, str],
     confirmed_usgs: set[str],
@@ -307,7 +320,7 @@ def _has_reclamation_support(
     return bool(_reclamation_signals(chars, confirmed_usgs, usgs_materials, recovery_method))
 
 
-# Identify the reclamation signals
+# RULE-03 helper: recovery method, precious PMIC, rare earth, or CRIT_CD=Y + Ni/Co/Cr
 def _reclamation_signals(
     chars: dict[str, str],
     confirmed_usgs: set[str],
