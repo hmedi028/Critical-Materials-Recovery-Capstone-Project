@@ -165,6 +165,7 @@ Dashboard numbers come from `cmr.reporting`, not hard-coded ingest funnel counts
 - `[data/synthetic/README.md](data/synthetic/README.md)` — curated 9-item test dataset (`data/synthetic/test_cases.json`), scenarios, and source attribution.
 - `[docs/data-sources.md](docs/data-sources.md)` — source plan, handling notes, and provenance fields.
 - `[docs/glossary.md](docs/glossary.md)` — PUB LOG / FLIS acronym legend (FSC, FSG, NIIN, NSN, INC).
+- `[docs/diagrams/pipeline.md](docs/diagrams/pipeline.md)` — Mermaid flowchart of ingest → engine → Streamlit.
 - `data/static/usgs/critical_minerals_2025.csv` — committed USGS 2025 critical-minerals reference table.
 - `data/raw/` — local-only source downloads (for example `P_FLIS_NSN.CSV`). Gitignored.
 - `data/processed/` — local ingest outputs such as `candidate_niins.csv`. Gitignored.
