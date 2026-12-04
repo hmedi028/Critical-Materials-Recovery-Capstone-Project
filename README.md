@@ -17,6 +17,7 @@ The system does not treat an AI-generated inference as a confirmed material comp
 - [Setup](#setup)
 - [Usage](#usage)
 - [Data organization](#data-organization)
+- [Pipeline diagram](docs/diagrams/pipeline.md)
 - [USGS reference](#usgs-reference)
 - [Development guardrails](#development-guardrails)
 - [License](#license)
@@ -30,6 +31,8 @@ The current prototype runs on a curated 9-item benchmark (7 PUB LOG profiles and
 3. Compare material assertions with the committed USGS 2025 critical-minerals table.
 4. Compute `retain`, `reclaim`, `recycle`, `manual_review`, or `dispose` with a deterministic engine (`src/cmr/recommend.py`) and an `AuditEvent` rule trace.
 5. Assemble presentation objects (`src/cmr/reporting.py`) and show them in Streamlit: a chart-first **Summary** dashboard and one **Detailed Analytics** inspector for the selected case.
+
+See the [pipeline flowchart](docs/diagrams/pipeline.md) for ingest → engine → Streamlit as a single diagram.
 
 Human review is required when composition is inferred, evidence is incomplete, sources conflict, or a potentially hazardous material is identified. `expected_recommendation` on each test case is the benchmark oracle; the engine does not read it.
 
